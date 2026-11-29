@@ -51,17 +51,6 @@ export const AuthProvider = ({ children }) => {
     return res;
   };
 
-  const demoLogin = async () => {
-    const res = await api.demoLogin();
-    if (res.token) {
-      localStorage.setItem('cinepass_token', res.token);
-      setToken(res.token);
-      setUser(res.user);
-      setIsAuthModalOpen(false);
-    }
-    return res;
-  };
-
   const logout = () => {
     localStorage.removeItem('cinepass_token');
     setToken(null);
@@ -75,11 +64,11 @@ export const AuthProvider = ({ children }) => {
         token,
         loading,
         isAuthenticated: !!user,
+        isAdmin: user?.role === 'admin',
         isAuthModalOpen,
         setIsAuthModalOpen,
         login,
         register,
-        demoLogin,
         logout,
       }}
     >

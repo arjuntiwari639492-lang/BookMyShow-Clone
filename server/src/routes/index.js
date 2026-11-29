@@ -5,6 +5,8 @@ import theaterRoutes from './theaterRoutes.js';
 import bookingRoutes from './bookingRoutes.js';
 import eventRoutes from './eventRoutes.js';
 import reviewRoutes from './reviewRoutes.js';
+import adminRoutes from './adminRoutes.js';
+import showRoutes from './showRoutes.js';
 
 const apiRouter = Router();
 
@@ -20,8 +22,10 @@ apiRouter.get('/health', (req, res) => {
 apiRouter.use('/auth', authRoutes);
 apiRouter.use('/movies', movieRoutes);
 apiRouter.use('/theaters', theaterRoutes);
+apiRouter.use('/shows', showRoutes);
 apiRouter.use('/bookings', bookingRoutes);
 apiRouter.use('/events', eventRoutes);
 apiRouter.use('/reviews', reviewRoutes);
+apiRouter.use('/admin', adminRoutes);
 
 export default apiRouter;

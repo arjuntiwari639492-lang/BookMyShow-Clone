@@ -1,6 +1,7 @@
 import React from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Calendar, MapPin, Film, Coffee, Smartphone } from 'lucide-react';
+import { Calendar, MapPin, Film, Coffee, Smartphone, RefreshCw } from 'lucide-react';
+import { useAuth } from '../../context/AuthContext';
 
 const ShowtimePicker = ({
   movie,
@@ -8,10 +9,18 @@ const ShowtimePicker = ({
   selectedDate,
   onDateChange,
   availableDates = [],
+  selectedCity = '',
+  onChangeCity,
+  onRetry,
 }) => {
   const navigate = useNavigate();
+  const { isAuthenticated, setIsAuthModalOpen } = useAuth();
 
   const handleSelectShow = (showId) => {
+    if (!isAuthenticated) {
+      setIsAuthModalOpen(true);
+      return;
+    }
     navigate(`/booking/seats/${showId}`);
   };
 
@@ -53,16 +62,36 @@ const ShowtimePicker = ({
         {theaters.length === 0 ? (
           <div className="text-center py-16 bg-white rounded-2xl border border-gray-200 shadow-sm">
             <Film className="w-12 h-12 text-brand-500 mx-auto mb-3" />
-            <h3 className="text-lg font-bold text-gray-900">Showtimes Coming Soon</h3>
+            <h3 className="text-lg font-bold text-gray-900">No Shows in {selectedCity}</h3>
             <p className="text-xs text-gray-500 mt-1 max-w-md mx-auto">
-              Advance bookings for this movie will open shortly. Please check back soon or browse other movies currently showing.
+              No showtimes found for <strong>{movie?.title || 'this movie'}</strong> in{' '}
+              <strong>{selectedCity}</strong> on <strong>{selectedDate}</strong>.
+              Try a different date or city.
             </p>
-            <button
-              onClick={() => navigate('/')}
-              className="mt-4 px-5 py-2 bg-brand-500 hover:bg-brand-600 text-white font-bold rounded-lg text-xs transition"
-            >
-              Browse Other Movies
-            </button>
+            <div className="flex flex-col sm:flex-row gap-2 justify-center mt-4">
+              {onChangeCity && (
+                <button
+                  onClick={onChangeCity}
+                  className="flex items-center justify-center gap-2 px-5 py-2.5 bg-brand-500 hover:bg-brand-600 text-white font-bold rounded-lg text-xs transition"
+                >
+                  <MapPin className="w-4 h-4" /> Change City
+                </button>
+              )}
+              {onRetry && (
+                <button
+                  onClick={onRetry}
+                  className="flex items-center justify-center gap-2 px-5 py-2.5 border border-gray-300 hover:bg-gray-50 text-gray-700 font-bold rounded-lg text-xs transition"
+                >
+                  <RefreshCw className="w-4 h-4" /> Refresh
+                </button>
+              )}
+              <button
+                onClick={() => navigate('/')}
+                className="px-5 py-2.5 border border-gray-300 hover:bg-gray-50 text-gray-700 font-bold rounded-lg text-xs transition"
+              >
+                Browse Other Movies
+              </button>
+            </div>
           </div>
         ) : (
           <div className="space-y-4">
@@ -98,23 +127,54 @@ const ShowtimePicker = ({
 
                 {/* Showtimes Row */}
                 <div className="pt-4 flex flex-wrap gap-3">
-                  {theater.shows.map((show) => (
-                    <button
-                      key={show.id}
-                      onClick={() => handleSelectShow(show.id)}
-                      className="group border border-gray-300 hover:border-brand-500 rounded-lg p-2.5 text-center min-w-[100px] transition hover:bg-brand-50/40"
-                    >
-                      <div className="text-xs font-bold text-emerald-600 group-hover:text-brand-600">
-                        {show.show_time}
-                      </div>
-                      <div className="text-[10px] text-gray-500 font-semibold mt-0.5 uppercase">
-                        {show.format}
-                      </div>
-                      <div className="text-[10px] text-gray-400 mt-0.5">
-                        from ₹{show.price_classic}
-                      </div>
-                    </button>
-                  ))}
+                  {theater.shows.map((show) => {
+                    const total = show.total_seats || 72;
+                    const available = show.available_seats ?? total;
+                    const isSoldOut = available === 0;
+                    const isFillingFast = !isSoldOut && available <= Math.floor(total * 0.25);
+
+                    return (
+                      <button
+                        key={show.id}
+                        disabled={isSoldOut}
+                        onClick={() => handleSelectShow(show.id)}
+                        className={`group border rounded-xl p-3 text-left min-w-[148px] transition ${
+                          isSoldOut
+                            ? 'border-gray-200 bg-gray-100 text-gray-400 cursor-not-allowed'
+                            : 'border-gray-300 hover:border-brand-500 hover:bg-brand-50/40 bg-white'
+                        }`}
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <span className={`text-xs font-black ${isSoldOut ? 'text-gray-400' : 'text-emerald-600 group-hover:text-brand-600'}`}>
+                            {show.show_time}
+                          </span>
+                          <span className="text-[10px] px-1.5 py-0.5 rounded bg-gray-100 text-gray-600 font-bold uppercase">
+                            {show.format}
+                          </span>
+                        </div>
+                        {show.end_time && (
+                          <div className="text-[10px] text-gray-400 mt-0.5">
+                            Ends {show.end_time}
+                          </div>
+                        )}
+                        <div className="text-[10px] text-gray-500 font-medium mt-1 truncate max-w-[140px]">
+                          {show.screen_name}
+                        </div>
+                        <div className="flex items-center justify-between mt-1.5 pt-1 border-t border-gray-100 text-[10px]">
+                          <span className="font-bold text-gray-700">₹{show.ticket_price || show.price_classic}</span>
+                          <span className={`font-semibold ${
+                            isSoldOut
+                              ? 'text-red-500'
+                              : isFillingFast
+                              ? 'text-amber-600'
+                              : 'text-emerald-600'
+                          }`}>
+                            {isSoldOut ? 'Sold Out' : isFillingFast ? `${available} left!` : `${available}/${total}`}
+                          </span>
+                        </div>
+                      </button>
+                    );
+                  })}
                 </div>
               </div>
             ))}

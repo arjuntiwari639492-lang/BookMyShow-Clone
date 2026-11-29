@@ -54,6 +54,11 @@ const SeatMatrix = ({ layout, show, onProceed }) => {
                 <div className="flex items-center gap-2 pb-1 border-b border-gray-100 text-xs font-bold text-gray-500 uppercase tracking-wider">
                   <span>{rowGroup.tier}</span>
                   <span className="text-brand-600 font-extrabold">• ₹{rowGroup.price}</span>
+                  {rowGroup.tier.toLowerCase().includes('recliner') && (
+                    <span className="ml-auto text-[10px] px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 font-bold normal-case">
+                      Back Rows • Luxury Recliners
+                    </span>
+                  )}
                 </div>
               )}
 

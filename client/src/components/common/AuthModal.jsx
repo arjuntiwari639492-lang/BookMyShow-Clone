@@ -1,9 +1,12 @@
 import React, { useState } from 'react';
-import { X, Lock, Mail, User, Phone, Sparkles } from 'lucide-react';
+import { useNavigate } from 'react-router-dom';
+import { X, Lock, Mail, User, Phone, Shield } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 
 const AuthModal = () => {
-  const { isAuthModalOpen, setIsAuthModalOpen, login, register, demoLogin } = useAuth();
+  const { isAuthModalOpen, setIsAuthModalOpen, login, register, logout } = useAuth();
+  const navigate = useNavigate();
+  const [loginRole, setLoginRole] = useState('customer'); // 'customer' | 'admin'
   const [isRegisterMode, setIsRegisterMode] = useState(false);
   const [formData, setFormData] = useState({
     name: '',
@@ -22,7 +25,22 @@ const AuthModal = () => {
     setLoading(true);
 
     try {
-      if (isRegisterMode) {
+      if (loginRole === 'admin') {
+        if (!formData.email || !formData.password) {
+          setError('Please enter admin email and password.');
+          setLoading(false);
+          return;
+        }
+        const res = await login(formData.email, formData.password);
+        if (res?.user?.role !== 'admin') {
+          logout();
+          setIsAuthModalOpen(true);
+          setError('Access denied: This account does not have administrator privileges.');
+          setLoading(false);
+          return;
+        }
+        navigate('/admin/dashboard');
+      } else if (isRegisterMode) {
         if (!formData.name || !formData.email || !formData.password) {
           setError('Please fill in all required fields.');
           setLoading(false);
@@ -39,18 +57,6 @@ const AuthModal = () => {
       }
     } catch (err) {
       setError(err.message || 'Authentication failed. Please try again.');
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  const handleDemoSignIn = async () => {
-    setError('');
-    setLoading(true);
-    try {
-      await demoLogin();
-    } catch (err) {
-      setError(err.message || 'Failed to authenticate demo user.');
     } finally {
       setLoading(false);
     }
@@ -74,30 +80,54 @@ const AuthModal = () => {
             <span className="text-xl font-black tracking-wide text-white">CinePass</span>
           </div>
           <h2 className="text-2xl font-bold">
-            {isRegisterMode ? 'Create an Account' : 'Welcome to CinePass'}
+            {loginRole === 'admin'
+              ? 'Admin Portal Sign In'
+              : isRegisterMode
+              ? 'Create an Account'
+              : 'Welcome to CinePass'}
           </h2>
           <p className="text-xs text-gray-300 mt-1">
-            Unlock seamless movie bookings, exclusive event passes, and digital tickets.
+            {loginRole === 'admin'
+              ? 'Sign in with administrator credentials to manage shows, theaters, and bookings.'
+              : 'Unlock seamless movie bookings, exclusive event passes, and digital tickets.'}
           </p>
         </div>
 
         {/* Content */}
         <div className="p-6 -mt-3 bg-white rounded-t-2xl">
-          {/* Quick Demo Login Pill */}
-          <button
-            type="button"
-            onClick={handleDemoSignIn}
-            disabled={loading}
-            className="w-full mb-4 flex items-center justify-center gap-2 py-2.5 px-4 bg-amber-50 hover:bg-amber-100 text-amber-900 border border-amber-300 rounded-xl text-sm font-semibold transition"
-          >
-            <Sparkles className="w-4 h-4 text-amber-600" />
-            <span>Instant Demo Sign-in (1-Click)</span>
-          </button>
-
-          <div className="flex items-center gap-3 my-3">
-            <div className="h-px bg-gray-200 flex-1"></div>
-            <span className="text-xs text-gray-400 uppercase font-medium">Or continue with credentials</span>
-            <div className="h-px bg-gray-200 flex-1"></div>
+          {/* Customer / Admin Switcher */}
+          <div className="grid grid-cols-2 gap-1 p-1 bg-gray-100 rounded-xl mb-4">
+            <button
+              type="button"
+              onClick={() => {
+                setLoginRole('customer');
+                setError('');
+              }}
+              className={`flex items-center justify-center gap-1.5 py-2 px-3 rounded-lg text-xs font-bold transition ${
+                loginRole === 'customer'
+                  ? 'bg-white text-gray-900 shadow-sm'
+                  : 'text-gray-500 hover:text-gray-800'
+              }`}
+            >
+              <User className="w-3.5 h-3.5" />
+              <span>Customer Login</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setLoginRole('admin');
+                setIsRegisterMode(false);
+                setError('');
+              }}
+              className={`flex items-center justify-center gap-1.5 py-2 px-3 rounded-lg text-xs font-bold transition ${
+                loginRole === 'admin'
+                  ? 'bg-brand-500 text-white shadow-sm'
+                  : 'text-gray-500 hover:text-gray-800'
+              }`}
+            >
+              <Shield className="w-3.5 h-3.5" />
+              <span>Admin Login</span>
+            </button>
           </div>
 
           {error && (
@@ -107,7 +137,7 @@ const AuthModal = () => {
           )}
 
           <form onSubmit={handleSubmit} className="space-y-3.5">
-            {isRegisterMode && (
+            {loginRole === 'customer' && isRegisterMode && (
               <>
                 <div>
                   <label className="block text-xs font-semibold text-gray-600 mb-1">Full Name</label>
@@ -175,36 +205,44 @@ const AuthModal = () => {
               disabled={loading}
               className="w-full py-2.5 px-4 bg-brand-500 hover:bg-brand-600 active:bg-brand-700 text-white font-bold rounded-xl text-sm transition shadow-md shadow-brand-500/25 mt-2"
             >
-              {loading ? 'Please wait...' : isRegisterMode ? 'Create CinePass Account' : 'Sign In'}
+              {loading
+                ? 'Please wait...'
+                : loginRole === 'admin'
+                ? 'Sign In to Admin Portal'
+                : isRegisterMode
+                ? 'Create CinePass Account'
+                : 'Sign In'}
             </button>
           </form>
 
           {/* Toggle Register / Login */}
-          <div className="mt-5 text-center text-xs text-gray-500">
-            {isRegisterMode ? (
-              <>
-                Already have an account?{' '}
-                <button
-                  type="button"
-                  onClick={() => { setIsRegisterMode(false); setError(''); }}
-                  className="font-bold text-brand-600 hover:underline"
-                >
-                  Sign In
-                </button>
-              </>
-            ) : (
-              <>
-                Don't have an account?{' '}
-                <button
-                  type="button"
-                  onClick={() => { setIsRegisterMode(true); setError(''); }}
-                  className="font-bold text-brand-600 hover:underline"
-                >
-                  Register here
-                </button>
-              </>
-            )}
-          </div>
+          {loginRole === 'customer' && (
+            <div className="mt-5 text-center text-xs text-gray-500">
+              {isRegisterMode ? (
+                <>
+                  Already have an account?{' '}
+                  <button
+                    type="button"
+                    onClick={() => { setIsRegisterMode(false); setError(''); }}
+                    className="font-bold text-brand-600 hover:underline"
+                  >
+                    Sign In
+                  </button>
+                </>
+              ) : (
+                <>
+                  Don't have an account?{' '}
+                  <button
+                    type="button"
+                    onClick={() => { setIsRegisterMode(true); setError(''); }}
+                    className="font-bold text-brand-600 hover:underline"
+                  >
+                    Register here
+                  </button>
+                </>
+              )}
+            </div>
+          )}
         </div>
       </div>
     </div>

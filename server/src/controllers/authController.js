@@ -107,25 +107,3 @@ export async function getMe(req, res, next) {
     next(err);
   }
 }
-
-export async function demoLogin(req, res, next) {
-  try {
-    const user = db.prepare('SELECT id, name, email, role, phone FROM users WHERE email = ?').get('demo@cinepass.com');
-    if (!user) {
-      return res.status(404).json({
-        success: false,
-        message: 'Demo account not initialized.',
-      });
-    }
-
-    const token = generateToken(user);
-    res.json({
-      success: true,
-      message: 'Demo login active!',
-      token,
-      user,
-    });
-  } catch (err) {
-    next(err);
-  }
-}

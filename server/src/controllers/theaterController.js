@@ -53,28 +53,28 @@ export async function getMovieShowtimes(req, res, next) {
       });
     }
 
-    // Find theaters in city with shows for this movie and date
+    // Find theaters in city with active shows for this movie and date
     const theaters = db.prepare(`
       SELECT DISTINCT t.id, t.name, t.city, t.address
       FROM theaters t
       JOIN shows s ON s.theater_id = t.id
-      WHERE s.movie_id = ? AND t.city = ? AND s.show_date = ?
+      WHERE s.movie_id = ? AND t.city = ? AND s.show_date = ? AND COALESCE(s.status, 'SCHEDULED') = 'SCHEDULED'
       ORDER BY t.name ASC
     `).all(movieId, city, targetDate);
 
-    // If no shows for exact date, check if shows exist for any date to give fallback
+    // Only fall back to nearest upcoming date if no explicit date query parameter was passed
     let fallbackDate = targetDate;
     let theaterList = theaters;
 
-    if (theaterList.length === 0) {
+    if (!date && theaterList.length === 0) {
       const anyShow = db.prepare(`
         SELECT s.show_date
         FROM shows s
         JOIN theaters t ON s.theater_id = t.id
-        WHERE s.movie_id = ? AND t.city = ?
+        WHERE s.movie_id = ? AND t.city = ? AND s.show_date >= ? AND COALESCE(s.status, 'SCHEDULED') = 'SCHEDULED'
         ORDER BY s.show_date ASC
         LIMIT 1
-      `).get(movieId, city);
+      `).get(movieId, city, targetDate);
 
       if (anyShow) {
         fallbackDate = anyShow.show_date;
@@ -82,7 +82,7 @@ export async function getMovieShowtimes(req, res, next) {
           SELECT DISTINCT t.id, t.name, t.city, t.address
           FROM theaters t
           JOIN shows s ON s.theater_id = t.id
-          WHERE s.movie_id = ? AND t.city = ? AND s.show_date = ?
+          WHERE s.movie_id = ? AND t.city = ? AND s.show_date = ? AND COALESCE(s.status, 'SCHEDULED') = 'SCHEDULED'
           ORDER BY t.name ASC
         `).all(movieId, city, fallbackDate);
       }
@@ -91,12 +91,17 @@ export async function getMovieShowtimes(req, res, next) {
     // Attach shows to each theater
     const theatersWithShows = theaterList.map(t => {
       const shows = db.prepare(`
-        SELECT s.id, s.show_date, s.show_time, s.format, s.price_vip, s.price_premium, s.price_classic,
-               sc.name as screen_name, sc.total_seats
+        SELECT s.id, s.show_date, s.show_time, s.start_time, s.end_time, s.format,
+               s.price_vip, s.price_premium, s.price_classic,
+               COALESCE(s.ticket_price, s.price_classic) as ticket_price,
+               COALESCE(s.total_seats, sc.total_seats, 72) as total_seats,
+               COALESCE(s.available_seats, sc.total_seats, 72) as available_seats,
+               COALESCE(s.status, 'SCHEDULED') as status,
+               sc.name as screen_name
         FROM shows s
         JOIN screens sc ON s.screen_id = sc.id
-        WHERE s.theater_id = ? AND s.movie_id = ? AND s.show_date = ?
-        ORDER BY s.show_time ASC
+        WHERE s.theater_id = ? AND s.movie_id = ? AND s.show_date = ? AND COALESCE(s.status, 'SCHEDULED') = 'SCHEDULED'
+        ORDER BY COALESCE(s.start_time, s.show_time) ASC
       `).all(t.id, movieId, fallbackDate);
 
       return {
@@ -122,8 +127,10 @@ export async function getShowDetailsAndSeats(req, res, next) {
     const { showId } = req.params;
 
     const show = db.prepare(`
-      SELECT s.id as show_id, s.show_date, s.show_time, s.format,
+      SELECT s.id as show_id, s.show_date, s.show_time, s.start_time, s.end_time, s.format,
              s.price_vip, s.price_premium, s.price_classic,
+             COALESCE(s.ticket_price, s.price_classic) as ticket_price,
+             COALESCE(s.status, 'SCHEDULED') as status,
              m.id as movie_id, m.title as movie_title, m.poster_path, m.backdrop_path, m.runtime,
              t.id as theater_id, t.name as theater_name, t.city as theater_city, t.address as theater_address,
              sc.id as screen_id, sc.name as screen_name, sc.total_seats, sc.rows_count, sc.cols_count
@@ -139,6 +146,13 @@ export async function getShowDetailsAndSeats(req, res, next) {
         success: false,
         message: 'Showtime not found.',
       });
+    }
+
+    // Purge expired locks first
+    try {
+      db.prepare('DELETE FROM seat_locks WHERE expires_at < CURRENT_TIMESTAMP').run();
+    } catch (e) {
+      // ignore
     }
 
     // Find all booked seats for this show
@@ -160,16 +174,35 @@ export async function getShowDetailsAndSeats(req, res, next) {
       }
     });
 
+    // Find locked seats
+    const lockedRows = db.prepare(`
+      SELECT seat_code, locked_by, expires_at
+      FROM seat_locks
+      WHERE show_id = ?
+    `).all(showId);
+    const lockedSeatsMap = new Map();
+    lockedRows.forEach(r => lockedSeatsMap.set(r.seat_code, r));
+
+    // Find blocked seats
+    const blockedRows = db.prepare(`
+      SELECT seat_code, reason
+      FROM seat_blocks
+      WHERE show_id = ?
+    `).all(showId);
+    const blockedSeatsMap = new Map();
+    blockedRows.forEach(r => blockedSeatsMap.set(r.seat_code, r.reason));
+
     // Seat Layout Matrix generation
-    // Rows: A, B (VIP), C, D (Premium), E, F (Classic)
+    // Front rows closest to screen: A, B (Classic); middle: C, D (Premium); back rows: E, F (VIP / Recliner)
     const rowLabels = ['A', 'B', 'C', 'D', 'E', 'F'];
     const rows = [];
+    let availableSeatsCount = 0;
 
     rowLabels.forEach(rowLetter => {
       let tier = 'Classic';
       let price = show.price_classic;
 
-      if (rowLetter === 'A' || rowLetter === 'B') {
+      if (rowLetter === 'E' || rowLetter === 'F') {
         tier = 'VIP / Recliner';
         price = show.price_vip;
       } else if (rowLetter === 'C' || rowLetter === 'D') {
@@ -180,14 +213,34 @@ export async function getShowDetailsAndSeats(req, res, next) {
       const seats = [];
       for (let col = 1; col <= show.cols_count; col++) {
         const seatCode = `${rowLetter}${col}`;
-        const isBooked = bookedSeats.includes(seatCode);
+        let status = 'AVAILABLE';
+        let blockReason = null;
+        let lockExpiresAt = null;
+
+        if (bookedSeats.includes(seatCode)) {
+          status = 'BOOKED';
+        } else if (blockedSeatsMap.has(seatCode)) {
+          status = 'BLOCKED';
+          blockReason = blockedSeatsMap.get(seatCode);
+        } else if (lockedSeatsMap.has(seatCode)) {
+          status = 'LOCKED';
+          lockExpiresAt = lockedSeatsMap.get(seatCode).expires_at;
+        }
+
+        const isBooked = status !== 'AVAILABLE';
+        if (status === 'AVAILABLE') {
+          availableSeatsCount++;
+        }
 
         seats.push({
           seatNumber: col,
           seatCode,
           tier,
           price,
+          status,
           isBooked,
+          blockReason,
+          lockExpiresAt,
         });
       }
 
@@ -205,7 +258,12 @@ export async function getShowDetailsAndSeats(req, res, next) {
       seatLayout: {
         totalSeats: show.total_seats,
         bookedSeats,
-        availableSeatsCount: show.total_seats - bookedSeats.length,
+        lockedSeats: Array.from(lockedSeatsMap.keys()),
+        blockedSeats: Array.from(blockedSeatsMap.keys()),
+        availableSeatsCount,
+        bookedSeatsCount: bookedSeats.length,
+        lockedSeatsCount: lockedSeatsMap.size,
+        blockedSeatsCount: blockedSeatsMap.size,
         rows,
       },
     });

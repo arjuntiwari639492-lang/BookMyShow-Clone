@@ -3,10 +3,12 @@ import { env } from './config/env.js';
 import { initializeDatabase } from './config/db.js';
 import { seedDatabase } from './services/seedService.js';
 import { startTmdbSync } from './services/tmdbService.js';
+import { ensureUpcomingSchedules } from './services/schedulerService.js';
 
 // Initialize and seed database
 initializeDatabase();
 seedDatabase();
+ensureUpcomingSchedules();
 startTmdbSync();
 
 const server = app.listen(env.PORT, () => {

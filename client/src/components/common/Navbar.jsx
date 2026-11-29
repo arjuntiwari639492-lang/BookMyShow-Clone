@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { Search, MapPin, ChevronDown, User, LogOut, Ticket, Menu, X, Film } from 'lucide-react';
+import { Search, MapPin, ChevronDown, User, LogOut, Ticket, Menu, X, Film, Shield } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { useCity } from '../../context/CityContext';
 import { api } from '../../services/api';
@@ -146,48 +146,76 @@ const Navbar = () => {
 
             {/* Auth Button or User Menu */}
             {isAuthenticated ? (
-              <div ref={userMenuRef} className="relative">
-                <button
-                  onClick={() => setShowUserMenu(!showUserMenu)}
-                  className="flex items-center gap-2 bg-white/10 hover:bg-white/20 px-3 py-1.5 rounded-lg text-xs md:text-sm font-semibold transition"
-                >
-                  <div className="w-6 h-6 rounded-full bg-brand-500 text-white flex items-center justify-center text-xs font-bold">
-                    {user?.name?.charAt(0).toUpperCase()}
-                  </div>
-                  <span className="hidden md:inline truncate max-w-[120px]">
-                    Hi, {user?.name?.split(' ')[0]}
-                  </span>
-                  <ChevronDown className="w-3.5 h-3.5 text-gray-400" />
-                </button>
-
-                {showUserMenu && (
-                  <div className="absolute right-0 top-full mt-2 w-48 bg-white rounded-xl shadow-2xl border border-gray-100 py-2 z-50 text-gray-800 animate-scale-up">
-                    <div className="px-4 py-2 border-b border-gray-100">
-                      <p className="text-xs font-bold text-gray-900 truncate">{user?.name}</p>
-                      <p className="text-[11px] text-gray-500 truncate">{user?.email}</p>
-                    </div>
-
-                    <Link
-                      to="/my-bookings"
-                      onClick={() => setShowUserMenu(false)}
-                      className="flex items-center gap-2.5 px-4 py-2 text-xs font-medium hover:bg-brand-50 hover:text-brand-600 transition"
-                    >
-                      <Ticket className="w-4 h-4 text-brand-500" />
-                      <span>My Bookings & Tickets</span>
-                    </Link>
-
-                    <button
-                      onClick={() => {
-                        setShowUserMenu(false);
-                        logout();
-                      }}
-                      className="w-full flex items-center gap-2.5 px-4 py-2 text-xs font-medium text-red-600 hover:bg-red-50 transition border-t border-gray-100 mt-1"
-                    >
-                      <LogOut className="w-4 h-4" />
-                      <span>Sign Out</span>
-                    </button>
-                  </div>
+              <div className="flex items-center gap-2">
+                {user?.role === 'admin' && (
+                  <Link
+                    to="/admin/dashboard"
+                    className="flex items-center gap-1.5 bg-brand-500 hover:bg-brand-600 text-white px-3 py-1.5 rounded-lg text-xs font-bold shadow-md hover:shadow-lg transition"
+                  >
+                    <Shield className="w-3.5 h-3.5" />
+                    <span className="hidden sm:inline">Admin Portal</span>
+                  </Link>
                 )}
+
+                <div ref={userMenuRef} className="relative">
+                  <button
+                    onClick={() => setShowUserMenu(!showUserMenu)}
+                    className="flex items-center gap-2 bg-white/10 hover:bg-white/20 px-3 py-1.5 rounded-lg text-xs md:text-sm font-semibold transition"
+                  >
+                    <div className="w-6 h-6 rounded-full bg-brand-500 text-white flex items-center justify-center text-xs font-bold">
+                      {user?.name?.charAt(0).toUpperCase()}
+                    </div>
+                    <span className="hidden md:inline truncate max-w-[120px]">
+                      Hi, {user?.name?.split(' ')[0]}
+                    </span>
+                    <ChevronDown className="w-3.5 h-3.5 text-gray-400" />
+                  </button>
+
+                  {showUserMenu && (
+                    <div className="absolute right-0 top-full mt-2 w-52 bg-white rounded-xl shadow-2xl border border-gray-100 py-2 z-50 text-gray-800 animate-scale-up">
+                      <div className="px-4 py-2 border-b border-gray-100">
+                        <div className="flex items-center justify-between">
+                          <p className="text-xs font-bold text-gray-900 truncate">{user?.name}</p>
+                          {user?.role === 'admin' && (
+                            <span className="px-1.5 py-0.5 bg-indigo-100 text-indigo-700 text-[10px] font-bold rounded">ADMIN</span>
+                          )}
+                        </div>
+                        <p className="text-[11px] text-gray-500 truncate">{user?.email}</p>
+                      </div>
+
+                      {user?.role === 'admin' && (
+                        <Link
+                          to="/admin/dashboard"
+                          onClick={() => setShowUserMenu(false)}
+                          className="flex items-center gap-2.5 px-4 py-2 text-xs font-semibold text-brand-600 hover:bg-brand-50 transition border-b border-gray-100"
+                        >
+                          <Shield className="w-4 h-4 text-brand-500" />
+                          <span>Admin Control Center</span>
+                        </Link>
+                      )}
+
+                      <Link
+                        to="/my-bookings"
+                        onClick={() => setShowUserMenu(false)}
+                        className="flex items-center gap-2.5 px-4 py-2 text-xs font-medium hover:bg-brand-50 hover:text-brand-600 transition"
+                      >
+                        <Ticket className="w-4 h-4 text-brand-500" />
+                        <span>My Bookings & Tickets</span>
+                      </Link>
+
+                      <button
+                        onClick={() => {
+                          setShowUserMenu(false);
+                          logout();
+                        }}
+                        className="w-full flex items-center gap-2.5 px-4 py-2 text-xs font-medium text-red-600 hover:bg-red-50 transition border-t border-gray-100 mt-1"
+                      >
+                        <LogOut className="w-4 h-4" />
+                        <span>Sign Out</span>
+                      </button>
+                    </div>
+                  )}
+                </div>
               </div>
             ) : (
               <button

@@ -1,5 +1,6 @@
 import { db } from '../config/db.js';
 import { env } from '../config/env.js';
+import { ensureUpcomingSchedules } from './schedulerService.js';
 
 const TMDB_BASE_URL = 'https://api.themoviedb.org/3';
 
@@ -358,6 +359,7 @@ export async function syncTmdbMovies() {
         }
       }
       console.log(`[TMDB Sync] Successfully synchronized ${totalUpdated} live movies from TMDB into SQLite!`);
+      ensureUpcomingSchedules();
     } else {
       console.warn('[TMDB Sync] Could not fetch remote listings. Retaining and ensuring local SQLite titles.');
       for (const m of CURATED_INDIAN_RELEASES) {

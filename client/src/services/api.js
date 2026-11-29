@@ -65,6 +65,13 @@ export const api = {
 
   getShowDetailsAndSeats: (showId) => request(`/theaters/shows/${showId}`),
 
+  getShows: (params = {}) => request(`/shows?${new URLSearchParams(params).toString()}`),
+  getShowById: (id) => request(`/shows/${id}`),
+  getUpcomingShowsByMovie: (movieId, params = {}) =>
+    request(`/shows/movie/${movieId}?${new URLSearchParams(params).toString()}`),
+  getShowsByDate: (date, params = {}) =>
+    request(`/shows/date/${date}?${new URLSearchParams(params).toString()}`),
+
   // Bookings
   createBooking: (bookingData) => request('/bookings', {
     method: 'POST',
@@ -108,11 +115,65 @@ export const api = {
     body: JSON.stringify(credentials),
   }),
 
-  demoLogin: () => request('/auth/demo-login', {
-    method: 'POST',
-  }),
-
   getMe: () => request('/auth/me'),
+
+  // Admin Management API
+  getAdminDashboard: () => request('/admin/dashboard'),
+  getAdminShows: (params = {}) => request(`/admin/shows?${new URLSearchParams(params).toString()}`),
+  createAdminShow: (data) => request('/admin/shows', {
+    method: 'POST',
+    body: JSON.stringify(data),
+  }),
+  updateAdminShow: (id, data) => request(`/admin/shows/${id}`, {
+    method: 'PUT',
+    body: JSON.stringify(data),
+  }),
+  deleteAdminShow: (id) => request(`/admin/shows/${id}`, {
+    method: 'DELETE',
+  }),
+  cancelAdminShow: (id) => request(`/admin/shows/${id}/cancel`, {
+    method: 'PATCH',
+  }),
+  generateAdminSchedule: (data) => request('/admin/shows/generate', {
+    method: 'POST',
+    body: JSON.stringify(data),
+  }),
+  regenerateAdminSchedule: (data) => request('/admin/shows/regenerate', {
+    method: 'POST',
+    body: JSON.stringify(data),
+  }),
+  getAdminTheaters: () => request('/admin/theaters'),
+  createAdminTheater: (data) => request('/admin/theaters', {
+    method: 'POST',
+    body: JSON.stringify(data),
+  }),
+  updateAdminTheater: (id, data) => request(`/admin/theaters/${id}`, {
+    method: 'PUT',
+    body: JSON.stringify(data),
+  }),
+  deleteAdminTheater: (id) => request(`/admin/theaters/${id}`, {
+    method: 'DELETE',
+  }),
+  getAdminTheaterScreens: (theaterId) => request(`/admin/theaters/${theaterId}/screens`),
+  createAdminScreen: (theaterId, data) => request(`/admin/theaters/${theaterId}/screens`, {
+    method: 'POST',
+    body: JSON.stringify(data),
+  }),
+  getAdminShowSeats: (showId) => request(`/admin/shows/${showId}/seats`),
+  blockAdminSeats: (showId, data) => request(`/admin/shows/${showId}/seats/block`, {
+    method: 'POST',
+    body: JSON.stringify(data),
+  }),
+  releaseAdminSeats: (showId, data) => request(`/admin/shows/${showId}/seats/release`, {
+    method: 'POST',
+    body: JSON.stringify(data),
+  }),
+  getAdminBookings: (params = {}) => request(`/admin/bookings?${new URLSearchParams(params).toString()}`),
+  cancelAdminBooking: (id) => request(`/admin/bookings/${id}/cancel`, {
+    method: 'PATCH',
+  }),
+  getAdminPayments: () => request('/admin/payments'),
+  getAdminLogs: () => request('/admin/logs'),
 };
 
 export default api;
